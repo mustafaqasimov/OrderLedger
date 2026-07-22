@@ -2,7 +2,6 @@ package com.order.projects.entity;
 
 import com.order.projects.entity.base.BaseEntity;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Min;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -32,7 +31,6 @@ public class OrderItem extends BaseEntity {
     @ToString.Exclude
     Product product;
 
-    @Min(value = 1, message = "The minimum must be 1.")
     @Column(name = "quantity",nullable = false)
     Integer quantity;
 

@@ -9,6 +9,5 @@ CREATE TABLE products
     description  VARCHAR(1000),
     price        DECIMAL(10, 2)                          NOT NULL,
     stock        INTEGER                                 NOT NULL,
-    rating       DOUBLE PRECISION,
     CONSTRAINT pk_products PRIMARY KEY (id)
 );

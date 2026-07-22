@@ -3,9 +3,9 @@
   <database-model serializer="dbm" dbms="POSTGRES" family-id="POSTGRES" format-version="4.54">
     <root id="1">
       <DateStyle>dmy</DateStyle>
-      <IntrospectionStateNumber>4262</IntrospectionStateNumber>
+      <IntrospectionStateNumber>4264</IntrospectionStateNumber>
       <ServerVersion>17.6</ServerVersion>
-      <StartupTime>1784526245</StartupTime>
+      <StartupTime>1784551382</StartupTime>
       <TimeZones>true ACDT
 true ACSST
 false ACST
@@ -813,7 +813,7 @@ false Zulu
 14704||10|C|G
 14704||-9223372036854775808|U|G
 14704||10|U|G</Grants>
-      <IntrospectionStateNumber>4262</IntrospectionStateNumber>
+      <IntrospectionStateNumber>4264</IntrospectionStateNumber>
       <ObjectId>28019</ObjectId>
       <OwnerName>admin</OwnerName>
     </database>
@@ -4281,11 +4281,11 @@ false Zulu
       <AutoIntrospectionLevel>3</AutoIntrospectionLevel>
       <Comment>standard public schema</Comment>
       <Current>1</Current>
-      <LastIntrospectionL1Xid>4262</LastIntrospectionL1Xid>
-      <LastIntrospectionL2Xid>4262</LastIntrospectionL2Xid>
-      <LastIntrospectionL3Xid>4262</LastIntrospectionL3Xid>
+      <LastIntrospectionL1Xid>4264</LastIntrospectionL1Xid>
+      <LastIntrospectionL2Xid>4264</LastIntrospectionL2Xid>
+      <LastIntrospectionL3Xid>4264</LastIntrospectionL3Xid>
       <LastIntrospectionLevel>3</LastIntrospectionLevel>
-      <LastIntrospectionLocalTimestamp>2026-07-20.09:18:15</LastIntrospectionLocalTimestamp>
+      <LastIntrospectionLocalTimestamp>2026-07-20.12:48:18</LastIntrospectionLocalTimestamp>
       <ObjectId>2200</ObjectId>
       <StateNumber>532</StateNumber>
       <OwnerName>pg_database_owner</OwnerName>
