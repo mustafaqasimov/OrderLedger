@@ -7,6 +7,8 @@ import com.order.projects.entity.Product;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingTarget;
 
+import java.util.List;
+
 @Mapper(componentModel = "spring")
 public interface ProductMapper {
 
@@ -16,4 +18,6 @@ public interface ProductMapper {
 
     void update(ProductUpdateRequest request,
                 @MappingTarget Product product);
+
+    List<ProductResponse> toResponse(List<Product> products);
 }

@@ -1,0 +1,67 @@
+package com.order.projects.service;
+
+import com.order.projects.dto.request.LoginRequest;
+import com.order.projects.dto.request.RegisterRequest;
+import com.order.projects.dto.response.LoginResponse;
+import com.order.projects.entity.User;
+import com.order.projects.enums.ActiveStatus;
+import com.order.projects.enums.Role;
+import com.order.projects.mapper.UserMapper;
+import com.order.projects.repository.UserRepository;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final JwtService jwtService;
+    private final UserRepository userRepository;
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+
+    @Transactional
+    public String register(RegisterRequest request) {
+
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("This email has already been registered!");
+        }
+        if (userRepository.existsByUserName(request.getUserName())) {
+            throw new RuntimeException("This username has already been taken!");
+        }
+
+        User user = userMapper.toEntity(request);
+
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setRole(Role.ROLE_USER);
+        user.setActive(ActiveStatus.ACTIVE);
+
+        userRepository.save(user);
+
+        return "User registered successfully!";
+    }
+
+    @Transactional
+    public LoginResponse login(LoginRequest request) {
+        authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
+        );
+
+        User user = userRepository.findByUserName(request.getUsername())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+
+
+        String token = jwtService.generateToken(user);
+        return LoginResponse.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .token(token)
+                .build();
+    }
+}
