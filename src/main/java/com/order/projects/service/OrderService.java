@@ -7,6 +7,7 @@ import com.order.projects.dto.response.StatusHistoryResponse;
 import com.order.projects.entity.*;
 import com.order.projects.enums.ActiveStatus;
 import com.order.projects.enums.OrderStatus;
+import com.order.projects.exception.error.ResourceNotFoundException;
 import com.order.projects.mapper.OrderMapper;
 import com.order.projects.mapper.StatusHistoryMapper;
 import com.order.projects.repository.OrderRepository;
@@ -15,6 +16,8 @@ import com.order.projects.repository.StatusHistoryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -39,10 +42,10 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
         if (request.getItems() == null || request.getItems().isEmpty()) {
-            throw new RuntimeException("Order must contain at least one item");
+            throw new BadCredentialsException("Order must contain at least one item");
         }
         Order order = new Order();
         order.setStatus(OrderStatus.CREATED);
@@ -55,10 +58,10 @@ public class OrderService {
         for (OrderItemRequest itemRequest : request.getItems()) {
 
             Product product = productRepository.findByIdAndActive(itemRequest.getProductId(), ActiveStatus.ACTIVE)
-                    .orElseThrow(() -> new RuntimeException("Product not found"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
             if (product.getStock() < itemRequest.getQuantity()) {
-                throw new RuntimeException("Insufficient stock");
+                throw new BadCredentialsException("Insufficient stock");
             }
 
             OrderItem orderItem = new OrderItem();
@@ -95,11 +98,11 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         return orderMapper.toResponse(order);
     }
 
@@ -107,7 +110,7 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
         return orderRepository.findAllByActiveAndUser(ActiveStatus.ACTIVE, user, pageable)
                 .map(orderMapper::toResponse);
@@ -118,11 +121,11 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         order.setStatus(OrderStatus.CANCELLED);
         order.setActive(ActiveStatus.INACTIVE);
@@ -133,12 +136,12 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
 
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
         OrderStatus oldStatus = order.getStatus();
         order.setStatus(newStatus);
 
@@ -158,12 +161,12 @@ public class OrderService {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new RuntimeException("User is not authenticated");
+            throw new AccessDeniedException("User is not authenticated");
         }
 
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         return statusHistoryRepository.findAllByOrder(order)
                 .stream()
