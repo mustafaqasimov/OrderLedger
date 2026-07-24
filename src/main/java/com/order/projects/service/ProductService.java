@@ -6,6 +6,7 @@ import com.order.projects.dto.request.ProductUpdateRequest;
 import com.order.projects.dto.response.ProductResponse;
 import com.order.projects.entity.Product;
 import com.order.projects.enums.ActiveStatus;
+import com.order.projects.exception.error.ResourceNotFoundException;
 import com.order.projects.mapper.ProductMapper;
 import com.order.projects.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ public class ProductService {
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request) {
 
         Product product = productRepository.findByIdAndActive(id, ActiveStatus.ACTIVE)
-                .orElseThrow(() -> new RuntimeException("Product not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
         productMapper.update(request, product);
 
@@ -44,18 +45,18 @@ public class ProductService {
     @Transactional
     public void deleteProduct(Long id) {
         Product product = productRepository.findByIdAndActive(id, ActiveStatus.ACTIVE)
-                .orElseThrow(() -> new RuntimeException("Product not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
         product.setActive(ActiveStatus.INACTIVE);
         productRepository.save(product);
     }
 
     public ProductResponse getProduct(Long id) {
         Product product = productRepository.findByIdAndActive(id, ActiveStatus.ACTIVE)
-                .orElseThrow(() -> new RuntimeException("Product not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
         return productMapper.toResponse(product);
     }
 
-    public Page<ProductResponse> getAllProduct(Pageable pageable) {
+    public Page<ProductResponse> getAllProducts(Pageable pageable) {
         Page<Product> products = productRepository.findAllByActive(ActiveStatus.ACTIVE, pageable);
         return products.map(productMapper::toResponse);
     }

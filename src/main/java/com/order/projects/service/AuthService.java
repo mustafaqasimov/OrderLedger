@@ -6,6 +6,7 @@ import com.order.projects.dto.response.LoginResponse;
 import com.order.projects.entity.User;
 import com.order.projects.enums.ActiveStatus;
 import com.order.projects.enums.Role;
+import com.order.projects.exception.error.ResourceAlreadyExistsException;
 import com.order.projects.mapper.UserMapper;
 import com.order.projects.repository.UserRepository;
 import jakarta.transaction.Transactional;
@@ -27,13 +28,13 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
 
     @Transactional
-    public String register(RegisterRequest request) {
+    public void register(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("This email has already been registered!");
+            throw new ResourceAlreadyExistsException("This email has already been registered!");
         }
         if (userRepository.existsByUserName(request.getUserName())) {
-            throw new RuntimeException("This username has already been taken!");
+            throw new ResourceAlreadyExistsException("This username has already been taken!");
         }
 
         User user = userMapper.toEntity(request);
@@ -44,7 +45,6 @@ public class AuthService {
 
         userRepository.save(user);
 
-        return "User registered successfully!";
     }
 
     @Transactional
