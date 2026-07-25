@@ -7,9 +7,13 @@ import com.order.projects.dto.response.StatusHistoryResponse;
 import com.order.projects.entity.*;
 import com.order.projects.enums.ActiveStatus;
 import com.order.projects.enums.OrderStatus;
+import com.order.projects.exception.error.InvalidCouponException;
+import com.order.projects.exception.error.InvalidOrderException;
+import com.order.projects.exception.error.InvalidStatusException;
 import com.order.projects.exception.error.ResourceNotFoundException;
 import com.order.projects.mapper.OrderMapper;
 import com.order.projects.mapper.StatusHistoryMapper;
+import com.order.projects.repository.CouponRepository;
 import com.order.projects.repository.OrderRepository;
 import com.order.projects.repository.ProductRepository;
 import com.order.projects.repository.StatusHistoryRepository;
@@ -24,8 +28,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+
+import static com.order.projects.enums.OrderStatus.CANCELLED;
 
 @Service
 @RequiredArgsConstructor
@@ -36,17 +44,12 @@ public class OrderService {
     private final ProductRepository productRepository;
     private final StatusHistoryRepository statusHistoryRepository;
     private final StatusHistoryMapper statusHistoryMapper;
+    private final CouponRepository couponRepository;
 
     @Transactional
     public OrderResponse createOrder(OrderCreateRequest request) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        User user = getAuthenticatedUser();
 
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
-        if (request.getItems() == null || request.getItems().isEmpty()) {
-            throw new BadCredentialsException("Order must contain at least one item");
-        }
         Order order = new Order();
         order.setStatus(OrderStatus.CREATED);
         order.setUser(user);
@@ -61,7 +64,7 @@ public class OrderService {
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
             if (product.getStock() < itemRequest.getQuantity()) {
-                throw new BadCredentialsException("Insufficient stock");
+                throw new InvalidOrderException("Insufficient stock");
             }
 
             OrderItem orderItem = new OrderItem();
@@ -80,6 +83,7 @@ public class OrderService {
             orderItem.setLineTotal(lineTotal);
             orderItems.add(orderItem);
         }
+        totalPrice = applyCoupon(request.getCouponCode(), totalPrice);
         order.setOrderItems(orderItems);
         order.setTotalPrice(totalPrice);
         order = orderRepository.save(order);
@@ -95,11 +99,7 @@ public class OrderService {
     }
 
     public OrderResponse getOrderById(Long id) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
+        User user = getAuthenticatedUser();
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -107,37 +107,32 @@ public class OrderService {
     }
 
     public Page<OrderResponse> getAllOrders(Pageable pageable) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
+        User user = getAuthenticatedUser();
         return orderRepository.findAllByActiveAndUser(ActiveStatus.ACTIVE, user, pageable)
                 .map(orderMapper::toResponse);
     }
 
     @Transactional
     public void deleteOrder(Long id) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
+        User user = getAuthenticatedUser();
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         order.setStatus(OrderStatus.CANCELLED);
         order.setActive(ActiveStatus.INACTIVE);
+
+        StatusHistory history = new StatusHistory();
+        history.setOrder(order);
+        history.setOldStatus(order.getStatus());
+        history.setNewStatus(OrderStatus.CANCELLED);
+
+        statusHistoryRepository.save(history);
     }
 
     @Transactional
     public void updateStatus(Long orderId, OrderStatus newStatus) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
+        User user = getAuthenticatedUser();
 
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
@@ -157,12 +152,7 @@ public class OrderService {
     }
 
     public List<StatusHistoryResponse> getHistory(Long orderId) {
-
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-        if (!(authentication.getPrincipal() instanceof User user)) {
-            throw new AccessDeniedException("User is not authenticated");
-        }
+        User user = getAuthenticatedUser();
 
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
@@ -177,24 +167,73 @@ public class OrderService {
     private void validateStatusTransition(OrderStatus currentStatus, OrderStatus newStatus) {
         switch (currentStatus) {
         case CREATED:
-                if (newStatus != OrderStatus.PAID && newStatus != OrderStatus.CANCELLED) {
-                    throw new RuntimeException("Invalid status transition from CREATED to " + newStatus);
+                if (newStatus != OrderStatus.PAID && newStatus != CANCELLED) {
+                    throw new InvalidStatusException("Invalid status transition from CREATED to " + newStatus);
                 }
                 break;
             case PAID:
-            if (newStatus != OrderStatus.SHIPPED && newStatus != OrderStatus.CANCELLED) {
-                    throw new RuntimeException("Invalid status transition from PAID to " + newStatus);
+            if (newStatus != OrderStatus.SHIPPED && newStatus != CANCELLED) {
+                    throw new InvalidStatusException("Invalid status transition from PAID to " + newStatus);
                 }
                 break;
             case SHIPPED:
                 if(newStatus != OrderStatus.COMPLETED) {
-                    throw new RuntimeException("Cannot change status of shipped order");
+                    throw new InvalidStatusException("Cannot change status of shipped order");
                 }
                 break;
             case COMPLETED:
-                throw new RuntimeException("Cannot change status of completed order");
+                throw new InvalidStatusException("Cannot change status of completed order");
             case CANCELLED:
-                throw new RuntimeException("Cannot change status of cancelled order");
+                throw new InvalidStatusException("Cannot change status of cancelled order");
+        }
+    }
+
+    private User getAuthenticatedUser() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (!(authentication.getPrincipal() instanceof User user)) {
+            throw new AccessDeniedException("User is not authenticated");
+        }
+
+        return user;
+    }
+
+    private BigDecimal applyCoupon(String couponCode, BigDecimal totalPrice) {
+
+        if (couponCode == null || couponCode.isBlank()) {
+            return totalPrice;
+        }
+
+        Coupon coupon = couponRepository.findByCode(couponCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Coupon not found"));
+
+        validateCoupon(coupon);
+
+        BigDecimal finalPrice = totalPrice.subtract(coupon.getDiscountAmount());
+
+        if (finalPrice.compareTo(BigDecimal.ZERO) < 0) {
+            finalPrice = BigDecimal.ZERO;
+        }
+
+        coupon.setUsedCount(coupon.getUsedCount() + 1);
+
+        return finalPrice;
+    }
+
+    private void validateCoupon(Coupon coupon) {
+
+        if (coupon.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new InvalidCouponException("Coupon has expired");
+        }
+
+        if (coupon.getUsedCount() >= coupon.getMaxUsage()) {
+            throw new InvalidCouponException("Coupon usage limit exceeded");
+        }
+
+        if (coupon.getActive() == ActiveStatus.INACTIVE) {
+            throw new InvalidCouponException("Coupon is inactive");
         }
     }
 }
