@@ -40,39 +40,37 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
 
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // Authentication
-                        .requestMatchers("/auth/**").permitAll()
-
-                        // Swagger
                         .requestMatchers(
+                                "/auth/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
-                                "/v3/api-docs/**",
-                                "/v3/api-docs",
-                                "/webjars/**"
+                                "/v3/api-docs/**"
                         ).permitAll()
 
-                        // Product endpoints
-                        .requestMatchers(HttpMethod.GET, "/products/**")
-                        .hasAnyRole("USER", "ADMIN")
+                        // Product - Admin
+                        .requestMatchers(HttpMethod.POST, "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/products/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")
 
-                        .requestMatchers(HttpMethod.POST, "/products/**")
-                        .hasRole("ADMIN")
+                        // Coupon - Admin
+                        .requestMatchers(HttpMethod.POST, "/coupons/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/coupons/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/coupons/**").hasRole("ADMIN")
 
-                        .requestMatchers(HttpMethod.PUT, "/products/**")
-                        .hasRole("ADMIN")
+                        // Order status update - Admin
+                        .requestMatchers(HttpMethod.PUT, "/orders/**").hasRole("ADMIN")
 
-                        .requestMatchers(HttpMethod.DELETE, "/products/**")
-                        .hasRole("ADMIN")
+                        // Other Order endpoints - authenticated users
+                        .requestMatchers("/orders/**").authenticated()
 
-                        // Order endpoints
-                        .requestMatchers("/orders/**")
-                        .hasAnyRole("USER", "ADMIN")
-
+                        // Everything else
                         .anyRequest().authenticated()
                 )
 

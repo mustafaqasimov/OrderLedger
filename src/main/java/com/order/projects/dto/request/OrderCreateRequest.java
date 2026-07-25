@@ -20,4 +20,7 @@ public class OrderCreateRequest {
     @Valid
     @NotEmpty(message = "Order must contain at least one item")
     List<OrderItemRequest> items;
+
+    @Schema(description = "Code of the coupon to be applied")
+    String couponCode;
 }
