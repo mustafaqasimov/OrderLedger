@@ -7,7 +7,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
@@ -19,4 +19,4 @@ spring:
     locations: classpath:db/migration
 
 jwt:
-  secret: mySuperSecretKey12345678901234567890
+  secret: ${JWT_SECRET}

@@ -4,7 +4,6 @@ import com.order.projects.dto.request.OrderCreateRequest;
 import com.order.projects.dto.request.OrderStatusUpdateRequest;
 import com.order.projects.dto.response.OrderResponse;
 import com.order.projects.dto.response.StatusHistoryResponse;
-import com.order.projects.enums.OrderStatus;
 import com.order.projects.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,12 +16,12 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.List;
 
-import static org.springframework.data.jpa.domain.AbstractPersistable_.id;
 
 @RestController
-@RequestMapping("/order")
+@RequestMapping("/orders")
 @RequiredArgsConstructor
 @Tag(name = "Orders", description = "Endpoints for order management")
 public class OrderController {
@@ -33,7 +32,8 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderResponse> createOrder(@RequestBody @Valid OrderCreateRequest request) {
         OrderResponse response = orderService.createOrder(request);
-        return ResponseEntity.ok(response);
+
+        return ResponseEntity.created(URI.create("/orders/" + response.getId())).body(response);
     }
 
     @Operation(summary = "Get order by ID", description = "Retrieves an order by its ID")
