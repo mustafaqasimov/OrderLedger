@@ -10,6 +10,7 @@ import com.order.projects.exception.error.ResourceNotFoundException;
 import com.order.projects.mapper.CouponMapper;
 import com.order.projects.repository.CouponRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class CouponService {
 
     private final CouponRepository couponRepository;
@@ -26,6 +28,7 @@ public class CouponService {
     public CouponResponse createCoupon(CouponCreateRequest request) {
 
         if (couponRepository.existsByCode(request.getCode())) {
+            log.warn("Attempt to create existing coupon with code: {}", request.getCode());
             throw new ResourceAlreadyExistsException("Coupon already exists");
         }
 
@@ -34,6 +37,7 @@ public class CouponService {
         coupon.setUsedCount(0);
 
         coupon = couponRepository.save(coupon);
+        log.info("Coupon created successfully: {}", coupon.getId());
 
         return couponMapper.toResponse(coupon);
     }
@@ -43,6 +47,7 @@ public class CouponService {
         Coupon coupon = couponRepository
                 .findByIdAndActive(id, ActiveStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Coupon not found"));
+        log.info("Coupon retrieved successfully: {}", coupon.getId());
 
         return couponMapper.toResponse(coupon);
     }
@@ -64,6 +69,7 @@ public class CouponService {
 
         couponMapper.update(request, coupon);
 
+        log.info("Coupon updated successfully: {}", coupon.getId());
         return couponMapper.toResponse(coupon);
     }
 
@@ -75,5 +81,6 @@ public class CouponService {
                 .orElseThrow(() -> new ResourceNotFoundException("Coupon not found"));
 
         coupon.setActive(ActiveStatus.INACTIVE);
+        log.info("Coupon deactivated: {}", coupon.getId());
     }
 }
