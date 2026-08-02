@@ -18,6 +18,7 @@ import com.order.projects.repository.OrderRepository;
 import com.order.projects.repository.ProductRepository;
 import com.order.projects.repository.StatusHistoryRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,12 +30,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import static com.order.projects.enums.OrderStatus.CANCELLED;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class OrderService {
 
     private final OrderMapper orderMapper;
@@ -47,6 +50,9 @@ public class OrderService {
     @Transactional
     public OrderResponse createOrder(OrderCreateRequest request) {
         User user = getAuthenticatedUser();
+        log.info("Creating order for user: {}", user.getId());
+
+        validateNoDuplicateProducts(request.getItems());
 
         Order order = new Order();
         order.setStatus(OrderStatus.CREATED);
@@ -56,13 +62,19 @@ public class OrderService {
 
         List<OrderItem> orderItems = new ArrayList<>();
 
-        for (OrderItemRequest itemRequest : request.getItems()) {
+        List<OrderItemRequest> sortedItems = request.getItems().stream()
+                .sorted(Comparator.comparing(OrderItemRequest::getProductId))
+                .toList();
 
-            Product product = productRepository.findByIdAndActive(itemRequest.getProductId(), ActiveStatus.ACTIVE)
+        for (OrderItemRequest itemRequest : sortedItems) {
+
+            Product product = productRepository
+                    .findByIdAndActiveForUpdate(itemRequest.getProductId(), ActiveStatus.ACTIVE)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
             if (product.getStock() < itemRequest.getQuantity()) {
-                throw new InvalidOrderException("Insufficient stock");
+                log.warn("Order creation rejected — insufficient stock for product: {}", product.getProductName());
+                throw new InvalidOrderException("Insufficient stock for product: " + product.getProductName());
             }
 
             OrderItem orderItem = new OrderItem();
@@ -92,6 +104,7 @@ public class OrderService {
         history.setNewStatus(OrderStatus.CREATED);
 
         statusHistoryRepository.save(history);
+        log.info("Order created successfully: {}", order.getId());
 
         return orderMapper.toResponse(order);
     }
@@ -101,6 +114,7 @@ public class OrderService {
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        log.info("Order retrieved successfully: {}", order.getId());
         return orderMapper.toResponse(order);
     }
 
@@ -116,6 +130,7 @@ public class OrderService {
 
         Order order = orderRepository.findByIdAndActiveAndUser(id, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        log.info("Order retrieved for cancellation: {}", order.getId());
 
         order.setStatus(OrderStatus.CANCELLED);
         order.setActive(ActiveStatus.INACTIVE);
@@ -135,6 +150,7 @@ public class OrderService {
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        log.info("Order status update requested: {}", order.getId());
         OrderStatus oldStatus = order.getStatus();
         order.setStatus(newStatus);
 
@@ -147,6 +163,7 @@ public class OrderService {
         history.setNewStatus(newStatus);
 
         statusHistoryRepository.save(history);
+        log.info("Order status updated: {}", order.getId());
     }
 
     public List<StatusHistoryResponse> getHistory(Long orderId) {
@@ -155,6 +172,7 @@ public class OrderService {
         Order order = orderRepository
                 .findByIdAndActiveAndUser(orderId, ActiveStatus.ACTIVE, user)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+        log.info("Retrieving status history for order: {}", order.getId());
 
         return statusHistoryRepository.findAllByOrder(order)
                 .stream()
@@ -162,15 +180,28 @@ public class OrderService {
                 .toList();
     }
 
+    private void validateNoDuplicateProducts(List<OrderItemRequest> items) {
+        long distinctProductCount = items.stream()
+                .map(OrderItemRequest::getProductId)
+                .distinct()
+                .count();
+
+        if (distinctProductCount != items.size()) {
+            throw new InvalidOrderException(
+                    "Duplicate product in order — each product must appear only once. " +
+                            "Combine quantities into a single line item instead.");
+        }
+    }
+
     private void validateStatusTransition(OrderStatus currentStatus, OrderStatus newStatus) {
         switch (currentStatus) {
-        case CREATED:
+            case CREATED:
                 if (newStatus != OrderStatus.PAID && newStatus != CANCELLED) {
                     throw new InvalidStatusException("Invalid status transition from CREATED to " + newStatus);
                 }
                 break;
             case PAID:
-            if (newStatus != OrderStatus.SHIPPED && newStatus != CANCELLED) {
+                if (newStatus != OrderStatus.SHIPPED && newStatus != CANCELLED) {
                     throw new InvalidStatusException("Invalid status transition from PAID to " + newStatus);
                 }
                 break;

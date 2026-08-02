@@ -11,6 +11,7 @@ import com.order.projects.mapper.UserMapper;
 import com.order.projects.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Log4j2
 public class AuthService {
 
     private final JwtService jwtService;
@@ -31,9 +33,11 @@ public class AuthService {
     public void register(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {
+            log.warn("Registration rejected — email already registered: {}", request.getEmail());
             throw new ResourceAlreadyExistsException("This email has already been registered!");
         }
         if (userRepository.existsByUserName(request.getUserName())) {
+            log.warn("Registration rejected — username already taken: {}", request.getUserName());
             throw new ResourceAlreadyExistsException("This username has already been taken!");
         }
 
@@ -44,7 +48,7 @@ public class AuthService {
         user.setActive(ActiveStatus.ACTIVE);
 
         userRepository.save(user);
-
+        log.info("User registered successfully: {}", user.getId());
     }
 
     @Transactional
@@ -55,6 +59,7 @@ public class AuthService {
 
         User user = userRepository.findByUserName(request.getUsername())
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        log.info("User logged in successfully: {}", user.getId());
 
 
         String token = jwtService.generateToken(user);
