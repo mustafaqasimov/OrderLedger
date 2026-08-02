@@ -21,16 +21,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import static com.order.projects.enums.OrderStatus.CANCELLED;
@@ -50,6 +49,8 @@ public class OrderService {
     public OrderResponse createOrder(OrderCreateRequest request) {
         User user = getAuthenticatedUser();
 
+        validateNoDuplicateProducts(request.getItems());
+
         Order order = new Order();
         order.setStatus(OrderStatus.CREATED);
         order.setUser(user);
@@ -58,13 +59,18 @@ public class OrderService {
 
         List<OrderItem> orderItems = new ArrayList<>();
 
-        for (OrderItemRequest itemRequest : request.getItems()) {
+        List<OrderItemRequest> sortedItems = request.getItems().stream()
+                .sorted(Comparator.comparing(OrderItemRequest::getProductId))
+                .toList();
 
-            Product product = productRepository.findByIdAndActive(itemRequest.getProductId(), ActiveStatus.ACTIVE)
+        for (OrderItemRequest itemRequest : sortedItems) {
+
+            Product product = productRepository
+                    .findByIdAndActiveForUpdate(itemRequest.getProductId(), ActiveStatus.ACTIVE)
                     .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
             if (product.getStock() < itemRequest.getQuantity()) {
-                throw new InvalidOrderException("Insufficient stock");
+                throw new InvalidOrderException("Insufficient stock for product: " + product.getProductName());
             }
 
             OrderItem orderItem = new OrderItem();
@@ -164,15 +170,28 @@ public class OrderService {
                 .toList();
     }
 
+    private void validateNoDuplicateProducts(List<OrderItemRequest> items) {
+        long distinctProductCount = items.stream()
+                .map(OrderItemRequest::getProductId)
+                .distinct()
+                .count();
+
+        if (distinctProductCount != items.size()) {
+            throw new InvalidOrderException(
+                    "Duplicate product in order — each product must appear only once. " +
+                            "Combine quantities into a single line item instead.");
+        }
+    }
+
     private void validateStatusTransition(OrderStatus currentStatus, OrderStatus newStatus) {
         switch (currentStatus) {
-        case CREATED:
+            case CREATED:
                 if (newStatus != OrderStatus.PAID && newStatus != CANCELLED) {
                     throw new InvalidStatusException("Invalid status transition from CREATED to " + newStatus);
                 }
                 break;
             case PAID:
-            if (newStatus != OrderStatus.SHIPPED && newStatus != CANCELLED) {
+                if (newStatus != OrderStatus.SHIPPED && newStatus != CANCELLED) {
                     throw new InvalidStatusException("Invalid status transition from PAID to " + newStatus);
                 }
                 break;

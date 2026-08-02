@@ -88,7 +88,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/coupons/**").hasRole("ADMIN")
 
                         // Order status update - Admin
-                        .requestMatchers(HttpMethod.PUT, "/orders/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/orders/**").hasRole("ADMIN")
 
                         // Other Order endpoints - authenticated users
                         .requestMatchers("/orders/**").authenticated()
